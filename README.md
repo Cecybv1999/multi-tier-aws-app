@@ -4,14 +4,54 @@ A production-grade multi-tier web application deployed on AWS using Terraform. T
 
 ## Architecture
 
-```
-CloudFront → S3 (frontend)
-     ↓
-ALB - Application Load Balancer (public subnets)
-     ↓
-EC2 nginx - Auto Scaling Group (private subnets)
-     ↓
-RDS PostgreSQL Multi-AZ (private subnets)
+```mermaid
+graph TD
+    User(["User"])
+
+    subgraph CDN ["CDN / Edge"]
+        CloudFront["CloudFront"]
+        S3["S3 Frontend"]
+    end
+
+    subgraph VPC ["VPC (10.0.0.0/16)"]
+        IGW["Internet Gateway"]
+
+        subgraph PubA ["Public Subnet AZ-a (10.0.1.0/24)"]
+            NAT["NAT Gateway"]
+        end
+
+        subgraph PubB ["Public Subnet AZ-b (10.0.2.0/24)"]
+            ALB["Application Load Balancer"]
+        end
+
+        subgraph PrivA ["Private Subnet AZ-a (10.0.3.0/24)"]
+            EC2A["EC2 nginx (ASG)"]
+        end
+
+        subgraph PrivB ["Private Subnet AZ-b (10.0.4.0/24)"]
+            EC2B["EC2 nginx (ASG)"]
+        end
+
+        subgraph DBA ["Private Subnet AZ-a - DB"]
+            RDSPri[("RDS PostgreSQL Primary")]
+        end
+
+        subgraph DBB ["Private Subnet AZ-b - DB"]
+            RDSStan[("RDS PostgreSQL Standby")]
+        end
+    end
+
+    User --> CloudFront
+    User --> IGW
+    CloudFront --> S3
+    IGW --> ALB
+    ALB --> EC2A
+    ALB --> EC2B
+    EC2A --> RDSPri
+    EC2B --> RDSPri
+    RDSPri -.->|sync| RDSStan
+    NAT --> IGW
+    EC2A -.->|outbound only| NAT
 ```
 
 ### Components
